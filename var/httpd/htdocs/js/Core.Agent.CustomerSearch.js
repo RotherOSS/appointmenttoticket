@@ -2,9 +2,9 @@
 // OTOBO is a web-based ticketing system for service organisations.
 // --
 // Copyright (C) 2001-2020 OTRS AG, https://otrs.com/
-// Copyright (C) 2019-2025 Rother OSS GmbH, https://otobo.io/
+// Copyright (C) 2019-2026 Rother OSS GmbH, https://otobo.io/
 // --
-// $origin: otobo - c14ca55a8b1d3d686e803c1398813b83d22091e5 - var/httpd/htdocs/js/Core.Agent.CustomerSearch.js
+// $origin: otobo - 47a9aadf4bdfd9edca0e0d766d5a519ef239d3d5 - var/httpd/htdocs/js/Core.Agent.CustomerSearch.js
 // --
 // This program is free software: you can redistribute it and/or modify it under
 // the terms of the GNU General Public License as published by the Free Software
@@ -419,6 +419,10 @@ Core.Agent.CustomerSearch = (function (TargetNS) {
 
         // get customer tickets for AgentTicketCustomer
         if (Core.Config.Get('Action') === 'AgentTicketCustomer') {
+
+            BackupData.CustomerEmail = $Element.val();
+            BackupData.CustomerKey = $('#SelectedCustomerUser').val();
+
             GetCustomerTickets($('#CustomerAutoComplete').val(), $('#CustomerID').val());
 
             $Element.blur(function () {
