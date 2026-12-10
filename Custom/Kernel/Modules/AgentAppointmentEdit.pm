@@ -4,7 +4,7 @@
 # Copyright (C) 2001-2020 OTRS AG, https://otrs.com/
 # Copyright (C) 2019-2026 Rother OSS GmbH, https://otobo.io/
 # --
-# $origin: otobo - ff9e297baf287e16071d3ac6ad7f6c13f11ac7fa - Kernel/Modules/AgentAppointmentEdit.pm
+# $origin: otobo - 5228903eb6d760834ed6a6fecaa84b2253ce8550 - Kernel/Modules/AgentAppointmentEdit.pm
 # --
 # This program is free software: you can redistribute it and/or modify it under
 # the terms of the GNU General Public License as published by the Free Software
@@ -88,8 +88,8 @@ sub new {
             ServiceID => 1,
         },
     };
-# EO AppointmentToTicket
 
+# EO AppointmentToTicket
     return $Self;
 }
 
@@ -198,7 +198,6 @@ sub Run {
     }
 
 # EO AppointmentToTicket
-
     my $ConfigObject      = $Kernel::OM->Get('Kernel::Config');
 # RotherOSS / AppointmentToTicket
     my $Config                    = $ConfigObject->Get("Ticket::Frontend::AgentAppointmentEdit");
@@ -272,33 +271,28 @@ sub Run {
             ValidID => $ValidID,
         );
 
-        # transform data for select box
-        my @CalendarData = map {
-            {
-                Key   => $_->{CalendarID},
-                Value => $_->{CalendarName},
-            }
-        } @Calendars;
+        # transform data for select box, only calendars with at least "create" permission
+        my @CalendarData;
+        CALENDAR:
+        for my $Calendar (@Calendars) {
+            my $CalendarPermission = $CalendarObject->CalendarPermissionGet(
+                CalendarID => $Calendar->{CalendarID},
+                UserID     => $Self->{UserID},
+            );
+
+            next CALENDAR if !$CalendarPermission;
+            next CALENDAR if ( $PermissionLevel{$CalendarPermission} || 0 ) < 3;
+
+            push @CalendarData, {
+                Key   => $Calendar->{CalendarID},
+                Value => $Calendar->{CalendarName},
+            };
+        }
 
         # transform data for ID lookup
         my %CalendarLookup = map {
             $_->{CalendarID} => $_->{CalendarName}
         } @Calendars;
-
-        for my $Calendar (@CalendarData) {
-
-            # check permissions
-            my $CalendarPermission = $CalendarObject->CalendarPermissionGet(
-                CalendarID => $Calendar->{Key},
-                UserID     => $Self->{UserID},
-            );
-
-            if ( $PermissionLevel{$CalendarPermission} < 3 ) {
-
-                # permissions < create
-                $Calendar->{Disabled} = 1;
-            }
-        }
 
         # define year boundaries
         my ( %YearPeriodPast, %YearPeriodFuture );
@@ -341,6 +335,20 @@ sub Run {
                 CalendarID => $Appointment{CalendarID},
                 UserID     => $Self->{UserID},
             );
+
+            # at least read permission is required to open the appointment
+            if ( !$Permissions || ( $PermissionLevel{$Permissions} || 0 ) < 1 ) {
+                my $Output = $LayoutObject->Error(
+                    Message => Translatable('No permission!'),
+                );
+                return $LayoutObject->Attachment(
+                    NoCache     => 1,
+                    ContentType => 'text/html',
+                    Charset     => $LayoutObject->{UserCharset},
+                    Content     => $Output,
+                    Type        => 'inline',
+                );
+            }
 
             # Get start time components.
             my $StartTimeObject = $Kernel::OM->Create(
@@ -1368,8 +1376,8 @@ sub Run {
                     . $TicketCustomUnitPointOfTimeLookup{$SelectedTicketCustomUnitPointOfTime};
             }
         }
-# EO AppointmentToTicket
 
+# EO AppointmentToTicket
         # get plugin list
         $Param{PluginList} = $PluginObject->PluginList();
 
@@ -1439,7 +1447,6 @@ sub Run {
 #                 PermissionLevel => $PermissionLevel{$Permissions},
 #             },
 #         );
-
         # Build ticket fields
         # frontend specific config
         my %UserPreferences = $Kernel::OM->Get('Kernel::System::User')->GetUserData(
@@ -1869,8 +1876,8 @@ sub Run {
     # add/edit appointment
     # ------------------------------------------------------------ #
     elsif ( $Self->{Subaction} eq 'EditAppointment' ) {
-
 # RotherOSS / AppointmentToTicket
+
         if ($GetParam{TicketTemplate}) {
             # Validate incoming values
             my $QueueValues = $Self->_GetTos(
@@ -1938,16 +1945,17 @@ sub Run {
 
             }
         }
-# EO AppointmentTicket
 
+# EO AppointmentTicket
         my %Appointment;
+        my $PermissionDenied;
 
         if ( $GetParam{AppointmentID} ) {
             %Appointment = $AppointmentObject->AppointmentGet(
                 AppointmentID => $GetParam{AppointmentID},
             );
 
-            # check permissions
+            # check permissions on the current calendar
             $Permissions = $CalendarObject->CalendarPermissionGet(
                 CalendarID => $Appointment{CalendarID},
                 UserID     => $Self->{UserID},
@@ -1960,26 +1968,62 @@ sub Run {
                 $RequiredPermission = 3;
             }
 
-            if ( $PermissionLevel{$Permissions} < $RequiredPermission ) {
-
-                # no permission
-
-                # build JSON output
-                $JSON = $LayoutObject->JSONEncode(
-                    Data => {
-                        Success => 0,
-                        Error   => Translatable('No permission!'),
-                    },
-                );
-
-                # send JSON response
-                return $LayoutObject->Attachment(
-                    ContentType => 'application/json; charset=' . $LayoutObject->{Charset},
-                    Content     => $JSON,
-                    Type        => 'inline',
-                    NoCache     => 1,
-                );
+            if ( !$Permissions || ( $PermissionLevel{$Permissions} || 0 ) < $RequiredPermission ) {
+                $PermissionDenied = 1;
             }
+
+            # destination calendar requires "create" as well
+            if (
+                !$PermissionDenied
+                && $GetParam{CalendarID}
+                && $GetParam{CalendarID} != $Appointment{CalendarID}
+                )
+            {
+                my $DestinationPermission = $CalendarObject->CalendarPermissionGet(
+                    CalendarID => $GetParam{CalendarID},
+                    UserID     => $Self->{UserID},
+                );
+
+                if ( !$DestinationPermission || ( $PermissionLevel{$DestinationPermission} || 0 ) < 3 ) {
+                    $PermissionDenied = 1;
+                }
+            }
+        }
+        else {
+
+            # creating an appointment requires "create" on the target calendar
+            if ( !$GetParam{CalendarID} ) {
+                $PermissionDenied = 1;
+            }
+            else {
+                $Permissions = $CalendarObject->CalendarPermissionGet(
+                    CalendarID => $GetParam{CalendarID},
+                    UserID     => $Self->{UserID},
+                );
+
+                if ( !$Permissions || ( $PermissionLevel{$Permissions} || 0 ) < 3 ) {
+                    $PermissionDenied = 1;
+                }
+            }
+        }
+
+        if ($PermissionDenied) {
+
+            # build JSON output
+            $JSON = $LayoutObject->JSONEncode(
+                Data => {
+                    Success => 0,
+                    Error   => Translatable('No permission!'),
+                },
+            );
+
+            # send JSON response
+            return $LayoutObject->Attachment(
+                ContentType => 'application/json; charset=' . $LayoutObject->{Charset},
+                Content     => $JSON,
+                Type        => 'inline',
+                NoCache     => 1,
+            );
         }
 
         if ( $GetParam{AllDay} ) {
@@ -2440,7 +2484,6 @@ sub Run {
         );
         $GetParam{CustomerID} = %SelectedCustomerUserData ? $SelectedCustomerUserData{CustomerID} : '';
 # EO AppointmentToTicket
-
         # team
         if ( $GetParam{'TeamID[]'} ) {
             my @TeamIDs = $ParamObject->GetArray( Param => 'TeamID[]' );
@@ -2644,8 +2687,8 @@ sub Run {
                 DynamicFields             => $GetParam{DynamicFields},
             };
         }
-# EO AppointmentToTicket
 
+# EO AppointmentToTicket
         if (%Appointment) {
 
             # Continue only if coming from edit screen
@@ -3509,6 +3552,6 @@ sub _GetSLAs {
     }
     return \%SLA;
 }
-# EO AppointmentToTicket
 
+# EO AppointmentToTicket
 1;

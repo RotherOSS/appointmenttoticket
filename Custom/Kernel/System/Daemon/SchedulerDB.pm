@@ -1133,7 +1133,6 @@ sub FutureTaskUpdate {
 }
 
 # EO AppointmentToTicket
-
 =head2 FutureTaskGet()
 
 get scheduler future task

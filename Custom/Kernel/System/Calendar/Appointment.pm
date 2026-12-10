@@ -4,7 +4,7 @@
 # Copyright (C) 2001-2020 OTRS AG, https://otrs.com/
 # Copyright (C) 2019-2026 Rother OSS GmbH, https://otobo.io/
 # --
-# $origin: otobo - ff9e297baf287e16071d3ac6ad7f6c13f11ac7fa - Kernel/System/Calendar/Appointment.pm
+# $origin: otobo - 5228903eb6d760834ed6a6fecaa84b2253ce8550 - Kernel/System/Calendar/Appointment.pm
 # --
 # This program is free software: you can redistribute it and/or modify it under
 # the terms of the GNU General Public License as published by the Free Software
@@ -179,6 +179,31 @@ sub AppointmentCreate {
             return;
         }
     }
+
+    my $CalendarObject = $Kernel::OM->Get('Kernel::System::Calendar');
+    my $LogObject      = $Kernel::OM->Get('Kernel::System::Log');
+
+    my $Permission = $CalendarObject->CalendarPermissionGet(
+        CalendarID => $Param{CalendarID},
+        UserID     => $Param{UserID},
+    );
+
+    my @RequiredPermissions = ( 'create', 'rw' );
+
+    if ( !$Permission || !grep { $Permission eq $_ } @RequiredPermissions ) {
+        $LogObject->Log(
+            Priority => 'error',
+            Message  =>
+                "User($Param{UserID}) has no permission to create an appointment in Calendar($Param{CalendarID})!",
+        );
+        return;
+    }
+
+    return $Self->_AppointmentCreate(%Param);
+}
+
+sub _AppointmentCreate {
+    my ( $Self, %Param ) = @_;
 
     # prepare possible notification params
     $Self->_AppointmentNotificationPrepare(
@@ -552,8 +577,8 @@ sub AppointmentCreate {
             );
         }
     }
-# EO AppointmentToTicket
 
+# EO AppointmentToTicket
     my $CacheObject = $Kernel::OM->Get('Kernel::System::Cache');
 
     # clean up list methods cache
@@ -688,7 +713,6 @@ sub AppointmentList {
     my $CacheKeyParent = $Param{ParentID} || 'any';
 
 # EO AppointmentToTicket
-
     if ( defined $Param{Title} && $Param{Title} =~ /^[\*]+$/ ) {
         $CacheKeyTitle = 'any';
     }
@@ -839,8 +863,8 @@ sub AppointmentList {
         if ( $Param{ParentID} ) {
             next ROW if ( $Param{ParentID} != $ParentID );
         }
-# EO AppointmentToTicket
 
+# EO AppointmentToTicket
         my %Appointment = (
             AppointmentID                         => $Row[0],
             ParentID                              => $Row[1],
@@ -1178,7 +1202,6 @@ sub AppointmentGet {
     my $DBObject = $Kernel::OM->Get('Kernel::System::DB');
 
     my @Bind;
-
 # RotherOSS / AppointmentToTicket
 #     my $SQL = '
 #         SELECT id, parent_id, calendar_id, unique_id, title, description, location, start_time,
@@ -1526,6 +1549,28 @@ sub AppointmentUpdate {
         AppointmentID => $Param{AppointmentID},
     );
 
+    # moving to another calendar requires "create" on the destination
+    if ( $PreviousCalendarID && $PreviousCalendarID ne $Param{CalendarID} ) {
+        my $CalendarObject = $Kernel::OM->Get('Kernel::System::Calendar');
+        my $LogObject      = $Kernel::OM->Get('Kernel::System::Log');
+
+        my $Permission = $CalendarObject->CalendarPermissionGet(
+            CalendarID => $Param{CalendarID},
+            UserID     => $Param{UserID},
+        );
+
+        my @RequiredPermissions = ( 'create', 'rw' );
+
+        if ( !$Permission || !grep { $Permission eq $_ } @RequiredPermissions ) {
+            $LogObject->Log(
+                Priority => 'error',
+                Message  =>
+                    "User($Param{UserID}) has no permission to move an appointment to Calendar($Param{CalendarID})!",
+            );
+            return;
+        }
+    }
+
     # set recurrence exclude list
     my @RecurrenceExclude = @{ $Param{RecurrenceExclude} // [] };
 
@@ -1797,7 +1842,6 @@ sub AppointmentUpdate {
     }
 
 # EO AppointmentToTicket
-
     # delete cache
     $CacheObject->Delete(
         Type => $Self->{CacheType},
@@ -1925,7 +1969,6 @@ sub AppointmentDelete {
     }
 
 # EO AppointmentToTicket
-
     # delete appointment
     my $SQL = '
         DELETE FROM calendar_appointment
@@ -2562,6 +2605,7 @@ sub _AppointmentNotificationPrepare {
 }
 
 # RotherOSS / AppointmentToTicket
+
 =head2 AppointmentToTicketExecutionTime()
 
 computes execution time for future tasks of type AppointmentToTicket based on start time and offset params
@@ -2756,7 +2800,6 @@ sub AppointmentToTicketExecutionTime {
 }
 
 # EO AppointmentToTicket
-
 =head2 AppointmentNotification()
 
 Will be triggered by the OTOBO daemon to fire events for appointments,
@@ -2905,7 +2948,7 @@ sub _AppointmentRecurringCreate {
             # skip excluded appointments
             next UNTIL_TIME if grep { $StartTime eq $_ } @RecurrenceExclude;
 
-            $Self->AppointmentCreate(
+            $Self->_AppointmentCreate(
                 %{ $Param{Appointment} },
                 ParentID     => $Param{ParentID},
                 StartTime    => $StartTime,
@@ -2954,7 +2997,7 @@ sub _AppointmentRecurringCreate {
             # skip excluded appointments
             next COUNT if grep { $StartTime eq $_ } @RecurrenceExclude;
 
-            $Self->AppointmentCreate(
+            $Self->_AppointmentCreate(
                 %{ $Param{Appointment} },
                 ParentID     => $Param{ParentID},
                 StartTime    => $StartTime,
@@ -3004,7 +3047,6 @@ sub _AppointmentRecurringDelete {
     }
 
 # EO AppointmentToTicket
-
     # delete recurring appointments
     my $SQL = '
         DELETE FROM calendar_appointment
