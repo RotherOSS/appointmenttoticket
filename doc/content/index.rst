@@ -18,7 +18,8 @@ Ticket Creation is initiated in the AppointmentEdit mask under the section 'Tick
 
 The feature as of now does not support dynamic fields of type database.
 
-The customer user of the generated ticket is choosable. When Ticket::Frontend::AgentAppointmentEdit::CustomerIDReadOnly is deactivated
+The customer user of the generated ticket is choosable.
+When Ticket::Frontend::AgentAppointmentEdit::CustomerIDReadOnly is deactivated
 then the customer is choosable as well.
 
 .. figure:: screenshot_en.png
@@ -99,8 +100,8 @@ About
 Contact
 -------
 | Rother OSS GmbH
-| Email: hello@otobo.de
-| Web: https://otobo.de
+| Email: hello@otobo.io
+| Web: https://otobo.io
 
 Version
 -------
